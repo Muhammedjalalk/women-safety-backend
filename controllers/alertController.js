@@ -3,6 +3,10 @@ const Alert = require("../models/Alert");
 // 1. Create SOS Alert — User triggers emergency
 const createAlert = async (req, res) => {
   try {
+    if (!req.body) {
+      return res.status(400).json({ message: "Request body is missing" });
+    }
+
     const { lat, lng, address, description } = req.body;
 
     if (!lat || !lng) {
@@ -15,9 +19,20 @@ const createAlert = async (req, res) => {
       description
     });
 
+    // ✅ Populate user details
+    const populatedAlert = await Alert.findById(alert._id)
+      .populate("userId", "name phone email");
+
+    // ✅ Emit to all volunteers in real-time
+    const io = req.app.get("io");
+    io.to("volunteer").emit("newAlert", {
+      message: "🚨 New SOS Alert!",
+      alert: populatedAlert
+    });
+
     res.status(201).json({
       message: "SOS Alert created successfully",
-      alert
+      alert: populatedAlert
     });
 
   } catch (error) {
@@ -71,6 +86,13 @@ const acceptAlert = async (req, res) => {
     alert.responderId = req.user.id;
     await alert.save();
 
+    // ✅ Notify user their alert was accepted
+    const io = req.app.get("io");
+    io.to("user").emit("alertAccepted", {
+      message: "✅ A volunteer has accepted your SOS alert!",
+      alertId: alert._id
+    });
+
     res.status(200).json({
       message: "Alert accepted successfully",
       alert
@@ -81,7 +103,7 @@ const acceptAlert = async (req, res) => {
   }
 };
 
-// 5. Update Alert Status — Volunteer/Admin marks resolved
+// 5. Update Alert Status
 const updateAlertStatus = async (req, res) => {
   try {
     const { status } = req.body;
@@ -102,6 +124,14 @@ const updateAlertStatus = async (req, res) => {
       alert.resolvedAt = new Date();
     }
     await alert.save();
+
+    // ✅ Notify user alert status changed
+    const io = req.app.get("io");
+    io.to("user").emit("alertStatusUpdated", {
+      message: `Alert marked as ${status}`,
+      alertId: alert._id,
+      status
+    });
 
     res.status(200).json({
       message: "Alert status updated",

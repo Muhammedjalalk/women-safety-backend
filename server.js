@@ -1,54 +1,64 @@
-// const express = require("express");
-// const mongoose = require("mongoose");
-// const cors = require("cors");
-// const dotenv = require("dotenv");
-
-// const authRoutes = require("./routes/authRoutes");
-
-// dotenv.config();
-
-// const app = express();
-
-// app.use(cors());
-// app.use(express.json());
-
-// // Routes
-// app.use("/api/auth", authRoutes);
-
-// // DB Connection
-// mongoose.connect(process.env.MONGO_URI)
-//   .then(() => console.log("MongoDB Connected"))
-//   .catch(err => console.log(err));
-
-// app.listen(5000, () => {
-//   console.log("Server running on port 5000");
-// });
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
 const dotenv = require("dotenv");
+const http = require("http");
+const { Server } = require("socket.io");
 
 dotenv.config();
 
 const authRoutes = require("./routes/authRoutes");
 const alertRoutes = require("./routes/alertRoutes");
-const emergencyContactRoutes = require("./routes/emergencyContactRoutes"); 
+const emergencyContactRoutes = require("./routes/emergencyContactRoutes");
 const volunteerRoutes = require("./routes/volunteerRoutes");
 const safeZoneRoutes = require("./routes/safeZoneRoutes");
 
 const app = express();
+const server = http.createServer(app); // ✅ create http server
 
-app.use(cors());
+// ✅ Socket.io setup
+const io = new Server(server, {
+  cors: {
+    origin: [
+      "http://localhost:5173",
+      "https://women-safety-frontend-ngq0eko44-muhammed-jalal-k-s-projects.vercel.app"
+    ],
+    methods: ["GET", "POST"]
+  }
+});
+
+// ✅ Make io accessible in controllers
+app.set("io", io);
+
+app.use(cors({
+  origin: [
+    "http://localhost:5173",
+    "https://women-safety-frontend-ngq0eko44-muhammed-jalal-k-s-projects.vercel.app"
+  ],
+  credentials: true
+}));
+
 app.use(express.json());
 
 app.use("/api/auth", authRoutes);
 app.use("/api/alerts", alertRoutes);
-app.use("/api/contacts", emergencyContactRoutes); 
+app.use("/api/contacts", emergencyContactRoutes);
 app.use("/api/volunteers", volunteerRoutes);
 app.use("/api/safezones", safeZoneRoutes);
-app.post("/test", (req, res) => {
-  console.log("TEST BODY:", req.body);
-  res.json(req.body);
+
+// ✅ Socket.io connection
+io.on("connection", (socket) => {
+  console.log("User connected:", socket.id);
+
+  // Join room based on role
+  socket.on("join", (role) => {
+    socket.join(role);
+    console.log(`${socket.id} joined room: ${role}`);
+  });
+
+  socket.on("disconnect", () => {
+    console.log("User disconnected:", socket.id);
+  });
 });
 
 mongoose.connect(process.env.MONGO_URI)
@@ -57,6 +67,6 @@ mongoose.connect(process.env.MONGO_URI)
 
 const PORT = process.env.PORT || 5001;
 
-app.listen(PORT, () => {
+server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
